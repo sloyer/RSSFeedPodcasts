@@ -355,10 +355,17 @@ async function main() {
       if (err.status === 401) {
         await getBearerToken({ force: true });
       }
+      // Pay-per-use = 1 connection. Rapid reconnects leave ghost slots on X.
+      if (/TooManyConnections|maximum allowed connection/i.test(err.message)) {
+        backoffMs = Math.max(backoffMs, 120_000);
+      }
+      if (/ProvisioningSubscription/i.test(err.message)) {
+        backoffMs = Math.max(backoffMs, 60_000);
+      }
     }
     console.log(`⏳ Reconnect in ${Math.round(backoffMs / 1000)}s…`);
     await sleep(backoffMs);
-    backoffMs = Math.min(backoffMs * 2, 60_000);
+    backoffMs = Math.min(backoffMs * 2, 5 * 60_000);
   }
 }
 
