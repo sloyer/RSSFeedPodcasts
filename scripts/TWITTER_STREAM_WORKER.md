@@ -40,9 +40,12 @@ fly secrets set -a moto-twitter-stream \
   SUPABASE_URL=... \
   SUPABASE_ANON_KEY=...
 
-# deploy FROM REPO ROOT
+# deploy FROM REPO ROOT (explicit --dockerfile avoids workers/workers path bug)
 fly deploy --config workers/fly.toml --dockerfile workers/Dockerfile
 ```
+
+If you omit `--dockerfile`, Fly uses `workers/Dockerfile` relative to the config dir (correct).  
+If you pass `--dockerfile workers/Dockerfile` **and** the config also says `workers/Dockerfile`, paths double — fixed in `fly.toml` to `dockerfile = "Dockerfile"`.
 
 `min_machines_running = 1` and `auto_stop_machines = false` keep the stream up. Shared-cpu 256MB is enough.
 

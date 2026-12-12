@@ -1,13 +1,13 @@
-# Deploy from REPO ROOT (so Dockerfile can COPY lib/):
-#   fly apps create moto-twitter-stream
-#   fly secrets set TWITTER_API_KEY=... TWITTER_API_SECRET=... SUPABASE_URL=... SUPABASE_ANON_KEY=...
+# Deploy from REPO ROOT (build context must include lib/):
 #   fly deploy --config workers/fly.toml --dockerfile workers/Dockerfile
+# Note: do NOT set dockerfile to "workers/Dockerfile" inside this file —
+# Fly resolves paths relative to this config's directory and doubles the path.
 
 app = "moto-twitter-stream"
 primary_region = "iad"
 
 [build]
-  dockerfile = "workers/Dockerfile"
+  dockerfile = "Dockerfile"
 
 [http_service]
   internal_port = 8080
