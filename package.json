@@ -7,7 +7,8 @@
     "fetch": "node fetchFeeds.js",
     "historical-sync": "node scripts/runHistoricalSync.js",
     "historical-sync-dry": "node scripts/runHistoricalSync.js --dry-run",
-    "historical-sync-force": "node scripts/runHistoricalSync.js --force"
+    "historical-sync-force": "node scripts/runHistoricalSync.js --force",
+    "twitter-stream": "node workers/twitter-filtered-stream.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
