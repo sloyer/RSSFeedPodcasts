@@ -1,5 +1,5 @@
-// api/cron-twitter.js — X timeline ingest (Vercel cron every 15 minutes)
-// Keep cadence at */15 or slower. A 1-minute cron burned pay-per-use credits.
+// api/cron-twitter.js — X timeline ingest (Vercel cron hourly)
+// Low-volume watchlist (~20–30 tweets/day). Never use 1-minute or */15.
 import { fetchTwitterFeeds } from '../lib/fetchTwitter.js';
 
 export default async function handler(req, res) {
@@ -12,7 +12,7 @@ export default async function handler(req, res) {
 
   try {
     const startTime = Date.now();
-    console.log('🐦 Twitter cron started (15-minute interval)');
+    console.log('🐦 Twitter cron started (hourly)');
 
     const twitterResults = await fetchTwitterFeeds(2); // Last 48 hours
 
