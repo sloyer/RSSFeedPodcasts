@@ -91,16 +91,20 @@
       "maxDuration": 10
     },
     "api/race-results/events.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "memory": 1601
     },
     "api/race-results/sessions.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "memory": 1601
     },
     "api/race-results/race.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "memory": 1601
     },
     "api/race-results/standings.js": {
-      "maxDuration": 60
+      "maxDuration": 60,
+      "memory": 1601
     },
     "api/race-results/series-list.js": {
       "maxDuration": 15

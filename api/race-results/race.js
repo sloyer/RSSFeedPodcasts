@@ -43,10 +43,14 @@ export default async function handler(req, res) {
       return res.status(200).json(payload);
     } catch (err) {
       console.error('[race-results/race] arenacross error:', err);
-      return res.status(502).json({
-        error: 'Arenacross upstream unavailable',
-        detail: err.message,
-        webview_url: 'https://www.partzillaarenacross.com/results'
+      return res.status(200).json({
+        race_id: id,
+        name: 'Arenacross',
+        series: 'arenacross',
+        results: [],
+        webview_url: 'https://www.partzillaarenacross.com/results',
+        upstream_error: err.message,
+        timestamp: new Date().toISOString()
       });
     }
   }
