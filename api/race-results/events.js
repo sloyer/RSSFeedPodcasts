@@ -91,13 +91,44 @@ export default async function handler(req, res) {
   if (req.method !== 'GET') return res.status(405).json({ error: 'Method not allowed' });
 
   const series = normalizeSeries(req.query.series);
-  const season = String(req.query.season || '2026');
+  const season = String(req.query.season || '2027');
 
   const cacheKey = `events:${series}:${season}`;
   const cached = getCached(cacheKey);
   if (cached) {
     res.setHeader('X-Cache', 'HIT');
     return res.status(200).json(cached);
+  }
+
+  // Arenacross → ResultsMX / Tristar (not LiveMX)
+  if (series === 'arenacross') {
+    try {
+      const { listAxEvents, AX_PARTZILLA_RESULTS } = await import('../../lib/arenacrossScraper.js');
+      const events = await listAxEvents({ season });
+      const payload = {
+        series,
+        season,
+        events: events.map((e) => ({
+          event_id: e.event_id,
+          name: e.name,
+          date: e.date || null,
+          round: e.round,
+          source_url: e.source_url
+        })),
+        webview_url: AX_PARTZILLA_RESULTS,
+        timestamp: new Date().toISOString()
+      };
+      setCache(cacheKey, payload, ONE_HOUR_MS);
+      res.setHeader('X-Cache', 'MISS');
+      return res.status(200).json(payload);
+    } catch (err) {
+      console.error('[race-results/events] arenacross error:', err);
+      return res.status(502).json({
+        error: 'Arenacross upstream unavailable',
+        detail: err.message,
+        webview_url: 'https://www.partzillaarenacross.com/results'
+      });
+    }
   }
 
   try {

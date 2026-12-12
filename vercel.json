@@ -91,18 +91,21 @@
       "maxDuration": 10
     },
     "api/race-results/events.js": {
-      "maxDuration": 10
+      "maxDuration": 60
     },
     "api/race-results/sessions.js": {
-      "maxDuration": 10
+      "maxDuration": 60
     },
     "api/race-results/race.js": {
-      "maxDuration": 15
+      "maxDuration": 60
     },
     "api/race-results/standings.js": {
-      "maxDuration": 10
+      "maxDuration": 60
     },
     "api/race-results/series-list.js": {
+      "maxDuration": 15
+    },
+    "api/schedules/arenacross.js": {
       "maxDuration": 10
     },
     "api/cron-mxgp.js": {

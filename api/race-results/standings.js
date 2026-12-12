@@ -28,6 +28,22 @@ export default async function handler(req, res) {
   const seriesId = String(req.query.series_id || '').trim();
   const eventId = String(req.query.event_id || '').trim();
 
+  if (series === 'arenacross') {
+    try {
+      const { fetchAxStandings } = await import('../../lib/arenacrossScraper.js');
+      const payload = await fetchAxStandings();
+      res.setHeader('X-Cache', 'MISS');
+      return res.status(200).json(payload);
+    } catch (err) {
+      console.error('[race-results/standings] arenacross error:', err);
+      return res.status(502).json({
+        error: 'Arenacross upstream unavailable',
+        detail: err.message,
+        webview_url: 'https://www.partzillaarenacross.com/results'
+      });
+    }
+  }
+
   if (!seriesId || !/^\d+$/.test(seriesId)) {
     return res.status(400).json({ error: 'series_id is required (numeric)' });
   }

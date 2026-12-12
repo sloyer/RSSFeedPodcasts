@@ -28,6 +28,7 @@ function prefKeyForSeries(series) {
   if (series === 'mxgp') return 'mxgp';
   if (series === 'promx') return 'motocross';
   if (series === 'canadian') return 'canadian';
+  if (series === 'arenacross') return 'arenacross';
   return null;
 }
 
@@ -38,6 +39,7 @@ function seriesDisplayName(series) {
     case 'mxgp':       return 'MXGP';
     case 'promx':      return 'AMA Pro Motocross';
     case 'canadian':   return 'Canadian Triple Crown';
+    case 'arenacross': return 'Partzilla Arenacross';
     default:           return series;
   }
 }

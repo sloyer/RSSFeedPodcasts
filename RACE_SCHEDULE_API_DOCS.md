@@ -2,6 +2,8 @@
 
 API for the "Live" tab feature - displays race schedule and powers race day notifications.
 
+**Season:** Seed 2027 AMA data via [`scripts/SEED_2027_SCHEDULES.md`](scripts/SEED_2027_SCHEDULES.md). Schedule-tab series also include `arenacross` (`GET /api/schedules/arenacross`) from [Partzilla Arenacross](https://www.partzillaarenacross.com/schedule).
+
 ## Endpoint
 
 ```

@@ -33,6 +33,24 @@ export default async function handler(req, res) {
   const type = (req.query.type || 'race_result').toString();
   const sheetId = req.query.sheet_id ? String(req.query.sheet_id).trim() : null;
 
+  // Arenacross uses composite ids like "102:1280:overall"
+  if (series === 'arenacross') {
+    if (!id) return res.status(400).json({ error: 'id is required' });
+    try {
+      const { fetchAxRace } = await import('../../lib/arenacrossScraper.js');
+      const payload = await fetchAxRace(id);
+      res.setHeader('X-Cache', 'MISS');
+      return res.status(200).json(payload);
+    } catch (err) {
+      console.error('[race-results/race] arenacross error:', err);
+      return res.status(502).json({
+        error: 'Arenacross upstream unavailable',
+        detail: err.message,
+        webview_url: 'https://www.partzillaarenacross.com/results'
+      });
+    }
+  }
+
   if (!id || !/^\d+$/.test(id)) {
     return res.status(400).json({ error: 'id is required (numeric race_id)' });
   }
@@ -50,7 +68,7 @@ export default async function handler(req, res) {
     return res.status(200).json(cached);
   }
 
-  const ttl = liveMode(req) ? TTL_LIVE_MS : TTL_FINISHED_MS;
+  const ttl = liveMode(req, { series }) ? TTL_LIVE_MS : TTL_FINISHED_MS;
   const base = liveMxBase(series);
   const url =
     type === 'heat_sheet'

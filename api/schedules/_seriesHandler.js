@@ -19,21 +19,36 @@ export async function seriesHandler(series, req, res) {
   try {
     const today = new Date().toISOString().split('T')[0];
 
-    // Return only upcoming events — disappear the day after they end
+    // Return only upcoming events — disappear the day after they end.
+    // start_datetime_utc is the source of truth for client-side timezone display.
+    // start_time_akst kept for older app builds.
     const { data: events, error } = await supabase
       .from('schedules')
-      .select('id, series, round, name, location, start_date, end_date, start_time_akst')
+      .select('id, series, round, name, location, start_date, end_date, start_time_akst, start_datetime_utc')
       .eq('series', series)
       .or(`end_date.gte.${today},and(end_date.is.null,start_date.gte.${today})`)
       .order('start_date', { ascending: true });
 
     if (error) throw error;
 
+    const data = (events || []).map((e) => ({
+      id: e.id,
+      series: e.series,
+      round: e.round,
+      name: e.name,
+      location: e.location,
+      start_date: e.start_date,
+      end_date: e.end_date,
+      start_datetime_utc: e.start_datetime_utc || null,
+      // Deprecated display string — prefer start_datetime_utc + device TZ
+      start_time_akst: e.start_time_akst || null
+    }));
+
     return res.status(200).json({
       success: true,
       series,
-      data: events || [],
-      count: (events || []).length,
+      data,
+      count: data.length,
       asOf: today
     });
 

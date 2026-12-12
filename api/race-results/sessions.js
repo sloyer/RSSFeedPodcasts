@@ -38,6 +38,33 @@ export default async function handler(req, res) {
     return res.status(200).json(cached);
   }
 
+  if (series === 'arenacross') {
+    try {
+      const { listAxSessions } = await import('../../lib/arenacrossScraper.js');
+      const data = await listAxSessions(event_id);
+      const payload = {
+        event_id,
+        event_name: data.event_name,
+        series,
+        sessions: data.sessions,
+        source_url: data.source_url,
+        webview_url: data.webview_url,
+        timestamp: new Date().toISOString()
+      };
+      const ttl = liveMode(req, { series }) ? TTL_RACE_DAY_MS : TTL_OFF_DAY_MS;
+      setCache(cacheKey, payload, ttl);
+      res.setHeader('X-Cache', 'MISS');
+      return res.status(200).json(payload);
+    } catch (err) {
+      console.error('[race-results/sessions] arenacross error:', err);
+      return res.status(502).json({
+        error: 'Arenacross upstream unavailable',
+        detail: err.message,
+        webview_url: 'https://www.partzillaarenacross.com/results'
+      });
+    }
+  }
+
   try {
     const url = `${liveMxBase(series)}/results/?p=view_event&id=${event_id}`;
     const html = await fetchHtml(url);

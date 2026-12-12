@@ -8,13 +8,14 @@ const supabase = createClient(
   process.env.SUPABASE_ANON_KEY
 );
 
-const VALID_SERIES = ['supercross', 'mxgp', 'motocross', 'canadian'];
+const VALID_SERIES = ['supercross', 'mxgp', 'motocross', 'canadian', 'arenacross'];
 
 const DEFAULT_PREFS = {
   supercross: true,
   mxgp: true,
   motocross: true,
-  canadian: true
+  canadian: true,
+  arenacross: true
 };
 
 export default async function handler(req, res) {

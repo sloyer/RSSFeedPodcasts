@@ -37,6 +37,21 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'event_id is required (numeric)' });
   }
 
+  if (series === 'arenacross') {
+    const payload = {
+      event_id: eventId,
+      series,
+      championships: [
+        { series_id: 'ax-pro', name: 'Partzilla Arenacross Pro Championship' },
+        { series_id: 'ax-ama', name: 'Partzilla Arenacross AMA / Amateur' }
+      ],
+      fallback: true,
+      webview_url: 'https://www.partzillaarenacross.com/results',
+      timestamp: new Date().toISOString()
+    };
+    return res.status(200).json(payload);
+  }
+
   const cacheKey = `series-list:${series}:${eventId}`;
   const cached = getCached(cacheKey);
   if (cached) {
