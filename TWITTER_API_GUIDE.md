@@ -1,15 +1,44 @@
-# Twitter Feed Integration Guide
+# Twitter / X Feed Integration Guide
 
 ## Overview
 
-Your backend now fetches tweets from 19 motocross Twitter accounts using RapidAPI. Tweets are stored in Supabase and served via API endpoints following the same pattern as your news, podcasts, and videos.
+Official **X API v2** (pay-per-use) pulls a curated watchlist from `twitter_accounts`, upserts into `tweets`, and serves the app via the same multi-source pattern as news / podcasts / videos.
 
-**Key Features:**
-- ✅ Automatically fetches tweets every 15 minutes
-- ✅ Only stores last 3 days of tweets
-- ✅ Multi-account filtering (just like news/podcasts/videos)
-- ✅ Manual pull-to-refresh capability
-- ✅ Chronological feed
+**Not RapidAPI.** Older docs that mention RapidAPI or a 1-minute cron are obsolete.
+
+| Piece | Detail |
+|-------|--------|
+| Ingest | `lib/fetchTwitter.js` — user timeline + `since_id` |
+| Cron | `GET /api/cron-twitter` every **15 minutes** (`vercel.json`) |
+| Manual | `POST /api/trigger-twitter-pull` (1/min client throttle) |
+| Reads | `GET /api/tweets`, `GET /api/twitter/accounts` |
+| Replies | `GET /api/tweet-replies?tweet_id=` — on-demand search, 30‑min cache (incl. empty) |
+| Retention | Cron deletes tweets older than **48 hours** |
+
+---
+
+## Ops — spend cap (do this before relying on cron)
+
+Pay-per-use bills ~**$0.005 per post returned** (profile reads ~$0.010). Search for replies is billed the same way.
+
+1. Open [X Developer Console](https://developer.x.com/) → your app → **billing / credits**.
+2. Buy credits (or enable auto-recharge) and set a **monthly spend cap** (recommend **$20–50** for this watchlist).
+3. Confirm `TWITTER_API_KEY` + `TWITTER_API_SECRET` are set in Vercel.
+4. Confirm `CRON_SECRET` matches what Vercel sends to `/api/cron-twitter`.
+
+**Why we burned credits before:** a **1-minute** cron × ~18 accounts. Never schedule faster than **`*/15`**.
+
+Empty `since_id` pulls return no posts → little/no post-read charge. Cost scales with how active the watchlist is.
+
+---
+
+## One-time SQL
+
+Run in Supabase (safe to re-run):
+
+1. [`scripts/ensure_twitter_schema.sql`](./scripts/ensure_twitter_schema.sql) — columns + `tweet_replies` table  
+2. [`scripts/add_twitter_cmxunfiltered.sql`](./scripts/add_twitter_cmxunfiltered.sql) — add `@CMXUnfiltered`  
+   (`@JasonWeigandt` and `@kellenbrauer` are already tracked)
 
 ---
 
@@ -21,430 +50,95 @@ https://rss-feed-podcasts.vercel.app/api
 
 ---
 
-## API Endpoints
+## Endpoints
 
-### 1. Discovery - Get Available Twitter Accounts
+### Discovery
 
 ```http
 GET /api/twitter/accounts
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "account_name": "Steve Matthes",
-      "username": "pulpmx",
-      "avatar_url": "https://pbs.twimg.com/profile_images/.../...",
-      "tweet_count": 12,
-      "latest_tweet_date": "2025-12-14T10:00:00Z",
-      "has_tweets": true
-    },
-    {
-      "account_name": "Lewis Phillips",
-      "username": "LewisPhillips71",
-      "tweet_count": 8,
-      "latest_tweet_date": "2025-12-14T09:30:00Z",
-      "has_tweets": true
-    }
-  ],
-  "total_accounts": 19
-}
-```
+Returns active accounts with `username`, `account_name`, `avatar_url`, `tweet_count`, `latest_tweet_date`, `has_tweets`, `is_new`.
 
-**Use For:**
-- Display Twitter accounts in settings
-- Show tweet counts  
-- Store usernames for filtering
-
----
-
-### 2. Get Tweets (All Accounts)
+### Tweets
 
 ```http
-GET /api/tweets?limit=20
+GET /api/tweets?limit=20&offset=0
+GET /api/tweets?accounts=pulpmx,CMXUnfiltered&limit=20
+GET /api/tweets?search=supercross&limit=20
 ```
 
-**Response:**
-```json
-{
-  "success": true,
-  "data": [
-    {
-      "id": 123,
-      "twitter_id": "1234567890",
-      "account_username": "pulpmx",
-      "author_name": "Steve Matthes",
-      "author_avatar": "https://pbs.twimg.com/profile_images/...",
-      "text": "Tweet content here...",
-      "posted_at": "2025-12-14T10:00:00Z",
-      "tweet_url": "https://x.com/pulpmx/status/1234567890"
-    }
-  ],
-  "pagination": {
-    "limit": 20,
-    "offset": 0,
-    "count": 20
-  }
-}
-```
+Fields include `text`, `image_url`, `quoted_tweet`, `like_count`, `retweet_count`, `reply_count`, `quote_count`, `tweet_url`, `posted_at`.
 
----
-
-### 3. Get Tweets (Selected Accounts Only)
-
-```http
-GET /api/tweets?accounts=pulpmx,racerxonline,LewisPhillips71&limit=20
-```
-
-**Multi-account filtering** - same pattern as news/podcasts/videos!
-
-**Parameters:**
-- `accounts` - Comma-separated usernames
-- `limit` - Number of tweets (default: 20)
-- `offset` - Pagination offset (default: 0)
-- `search` - Search in tweet text
-
----
-
-### 4. Manual Pull-to-Refresh
+### Manual refresh
 
 ```http
 POST /api/trigger-twitter-pull
 ```
 
-**Use for:** Pull-to-refresh in your app  
-**Rate limit:** Max once per minute
+### Replies (on-demand — costs search quota)
 
-**Response:**
-```json
-{
-  "success": true,
-  "message": "Manual Twitter pull completed",
-  "data": {
-    "tweets_fetched": 15,
-    "accounts_processed": 8,
-    "duration_seconds": 45.2
-  }
-}
+```http
+GET /api/tweet-replies?tweet_id=1234567890&limit=20
+```
+
+- First hit (or after 30 min): X **recent search** `conversation_id:{id}`
+- Empty threads are **cached as `[]`** so they are not re-searched every open
+- Prefer opening replies only when the user expands a thread
+
+### Cron (auth)
+
+```http
+GET /api/cron-twitter
+Authorization: Bearer CRON_SECRET
 ```
 
 ---
 
-## React Native Implementation
-
-### Settings Screen - Twitter Account Selection
+## App usage
 
 ```javascript
-import React, { useState, useEffect } from 'react';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+// Settings
+const accounts = await fetch('/api/twitter/accounts').then((r) => r.json());
 
-const TwitterSettings = () => {
-  const [accounts, setAccounts] = useState([]);
-  const [selectedAccounts, setSelectedAccounts] = useState([]);
+// Feed
+const selected = ['pulpmx', 'CMXUnfiltered', 'JasonWeigandt'];
+const tweets = await fetch(
+  `/api/tweets?accounts=${selected.join(',')}&limit=20`
+).then((r) => r.json());
 
-  useEffect(() => {
-    loadTwitterAccounts();
-    loadSelections();
-  }, []);
+// Pull-to-refresh
+await fetch('/api/trigger-twitter-pull', { method: 'POST' });
 
-  const loadTwitterAccounts = async () => {
-    const response = await fetch(
-      'https://rss-feed-podcasts.vercel.app/api/twitter/accounts'
-    );
-    const data = await response.json();
-    setAccounts(data.data);
-  };
-
-  const loadSelections = async () => {
-    const saved = await AsyncStorage.getItem('twitter_selections');
-    if (saved) setSelectedAccounts(JSON.parse(saved));
-  };
-
-  const toggleAccount = (username) => {
-    setSelectedAccounts(prev => {
-      const updated = prev.includes(username)
-        ? prev.filter(u => u !== username)
-        : [...prev, username];
-      
-      AsyncStorage.setItem('twitter_selections', JSON.stringify(updated));
-      return updated;
-    });
-  };
-
-  return (
-    <ScrollView>
-      <Text style={styles.header}>Twitter Accounts</Text>
-      {accounts.map(account => (
-        <TouchableOpacity
-          key={account.username}
-          onPress={() => toggleAccount(account.username)}
-          style={styles.accountItem}
-        >
-          <Image 
-            source={{ uri: account.avatar_url }} 
-            style={styles.avatar}
-          />
-          <View style={styles.info}>
-            <Text style={styles.name}>
-              {selectedAccounts.includes(account.username) ? '☑' : '☐'} 
-              {account.account_name}
-            </Text>
-            <Text style={styles.username}>@{account.username}</Text>
-            <Text style={styles.meta}>{account.tweet_count} tweets</Text>
-          </View>
-        </TouchableOpacity>
-      ))}
-    </ScrollView>
-  );
-};
+// Thread (only when user opens)
+const replies = await fetch(
+  `/api/tweet-replies?tweet_id=${tweet.twitter_id}`
+).then((r) => r.json());
 ```
 
 ---
 
-### Twitter Feed Screen
+## Adding accounts
 
-```javascript
-const TwitterFeedScreen = () => {
-  const [tweets, setTweets] = useState([]);
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+Insert into `twitter_accounts` (username without `@`). Example:
 
-  useEffect(() => {
-    loadTweets();
-  }, []);
-
-  const loadTweets = async () => {
-    setLoading(true);
-    
-    // Get user's selected accounts
-    const saved = await AsyncStorage.getItem('twitter_selections');
-    const selections = JSON.parse(saved || '[]');
-    
-    if (selections.length === 0) {
-      setLoading(false);
-      return; // No accounts selected
-    }
-
-    // Single API call with all selected accounts
-    const accountsParam = encodeURIComponent(selections.join(','));
-    const response = await fetch(
-      `https://rss-feed-podcasts.vercel.app/api/tweets?accounts=${accountsParam}&limit=20`
-    );
-    
-    const data = await response.json();
-    setTweets(data.data);
-    setLoading(false);
-  };
-
-  const onRefresh = async () => {
-    setRefreshing(true);
-    
-    // Trigger manual fetch
-    await fetch('https://rss-feed-podcasts.vercel.app/api/trigger-twitter-pull', {
-      method: 'POST'
-    });
-    
-    // Wait a bit then reload
-    setTimeout(() => {
-      loadTweets();
-      setRefreshing(false);
-    }, 2000);
-  };
-
-  const renderTweet = ({ item }) => (
-    <View style={styles.tweetCard}>
-      <View style={styles.tweetHeader}>
-        <Image 
-          source={{ uri: item.author_avatar }} 
-          style={styles.avatar}
-        />
-        <View>
-          <Text style={styles.authorName}>{item.author_name}</Text>
-          <Text style={styles.username}>@{item.account_username}</Text>
-        </View>
-        <Text style={styles.time}>
-          {formatTime(item.posted_at)}
-        </Text>
-      </View>
-      
-      <Text style={styles.tweetText}>{item.text}</Text>
-      
-      <TouchableOpacity 
-        onPress={() => Linking.openURL(item.tweet_url)}
-        style={styles.viewOnTwitter}
-      >
-        <Text>View on X</Text>
-      </TouchableOpacity>
-    </View>
-  );
-
-  return (
-    <FlatList
-      data={tweets}
-      keyExtractor={item => item.twitter_id}
-      renderItem={renderTweet}
-      onRefresh={onRefresh}
-      refreshing={refreshing}
-      ListEmptyComponent={
-        <EmptyState message="Select Twitter accounts in Settings" />
-      }
-    />
-  );
-};
-
-// Helper function
-const formatTime = (timestamp) => {
-  const date = new Date(timestamp);
-  const now = new Date();
-  const diffMs = now - date;
-  const diffMins = Math.floor(diffMs / 60000);
-  const diffHours = Math.floor(diffMs / 3600000);
-  
-  if (diffMins < 60) return `${diffMins}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  return date.toLocaleDateString();
-};
+```sql
+INSERT INTO twitter_accounts (username, display_name, is_active)
+VALUES ('SomeHandle', 'Display Name', true)
+ON CONFLICT (username) DO UPDATE SET is_active = true;
 ```
+
+Next cron/manual pull resolves `twitter_user_id` via `GET /2/users/by` and starts `since_id` polling.
 
 ---
 
-## Query Parameters
+## Cost tips
 
-| Parameter | Type | Description | Example |
-|-----------|------|-------------|---------|
-| `accounts` | string | Comma-separated usernames | `pulpmx,racerxonline` |
-| `limit` | integer | Number of tweets to return | `20` |
-| `offset` | integer | Pagination offset | `0` |
-| `search` | string | Search in tweet text | `supercross` |
+| Do | Don't |
+|----|--------|
+| 15‑min (or slower) cron + `since_id` | 1‑min cron |
+| Cache replies including empty | Re-search every UI open |
+| Spend cap in X Console | Uncapped auto-recharge |
+| Keep watchlist curated | Poll hundreds of accounts |
 
-**Examples:**
-```
-GET /api/tweets?accounts=pulpmx,LewisPhillips71&limit=20
-GET /api/tweets?search=supercross&limit=10
-GET /api/tweets?accounts=pulpmx&offset=20&limit=20  // Page 2
-```
-
----
-
-## Data Flow
-
-```
-1. Settings Page:
-   GET /api/twitter/accounts → User selects accounts → Save selections
-
-2. Twitter Feed Tab:
-   Load selections → Call /api/tweets?accounts=... → Display tweets
-
-3. Pull to Refresh:
-   POST /api/trigger-twitter-pull → Wait → Reload tweets
-```
-
----
-
-## Important Notes
-
-### Costs
-- **RapidAPI Free Tier:** 10 requests/month (for testing only)
-- **Production:** Need Basic plan (~$20-30/month)
-- Your backend fetches every 15 minutes automatically
-
-### Data Freshness
-- Auto-fetch: Every 15 minutes
-- Manual: Pull-to-refresh (rate limited to 1/min)
-- Storage: Last 3 days only (auto-deleted)
-
-### Rate Limits
-- RapidAPI has its own rate limits (check your plan)
-- Manual trigger limited to prevent spam
-- Backend respects delays between accounts
-
----
-
-## Testing
-
-Test the endpoints:
-
-```bash
-# Get accounts
-curl https://rss-feed-podcasts.vercel.app/api/twitter/accounts
-
-# Get all tweets
-curl https://rss-feed-podcasts.vercel.app/api/tweets?limit=5
-
-# Get tweets from specific accounts
-curl "https://rss-feed-podcasts.vercel.app/api/tweets?accounts=pulpmx,racerxonline&limit=10"
-
-# Trigger manual fetch
-curl -X POST https://rss-feed-podcasts.vercel.app/api/trigger-twitter-pull
-```
-
----
-
-## Complete Example - Unified Feed
-
-Combine Twitter with news/podcasts/videos:
-
-```javascript
-const UnifiedFeedScreen = () => {
-  const [allContent, setAllContent] = useState([]);
-  
-  const loadAllContent = async () => {
-    const prefs = await AsyncStorage.getItem('content_selections');
-    const selections = JSON.parse(prefs);
-    
-    // Fetch all content types in parallel
-    const [news, podcasts, videos, tweets] = await Promise.all([
-      fetch(`/api/articles?sources=${selections.news.join(',')}&limit=10`).then(r => r.json()),
-      fetch(`/api/podcasts?shows=${selections.podcasts.join(',')}&limit=10`).then(r => r.json()),
-      fetch(`/api/youtube?channels=${selections.videos.join(',')}&limit=10`).then(r => r.json()),
-      fetch(`/api/tweets?accounts=${selections.twitter.join(',')}&limit=10`).then(r => r.json())
-    ]);
-    
-    // Combine all content
-    const combined = [
-      ...news.data.map(item => ({ ...item, type: 'article', date: item.published_date })),
-      ...podcasts.data.map(item => ({ ...item, type: 'podcast', date: item.podcast_date })),
-      ...videos.data.map(item => ({ ...item, type: 'video', date: item.publishedAt })),
-      ...tweets.data.map(item => ({ ...item, type: 'tweet', date: item.posted_at }))
-    ];
-    
-    // Sort by date (newest first)
-    combined.sort((a, b) => new Date(b.date) - new Date(a.date));
-    
-    setAllContent(combined);
-  };
-  
-  return (
-    <FlatList
-      data={allContent}
-      renderItem={({ item }) => {
-        switch (item.type) {
-          case 'article': return <ArticleCard {...item} />;
-          case 'podcast': return <PodcastCard {...item} />;
-          case 'video': return <VideoCard {...item} />;
-          case 'tweet': return <TweetCard {...item} />;
-        }
-      }}
-    />
-  );
-};
-```
-
----
-
-## Summary
-
-**Twitter integration complete!** 🎉
-
-- **Discovery:** `/api/twitter/accounts`
-- **Tweets:** `/api/tweets?accounts=pulpmx,racerxonline`
-- **Manual refresh:** `POST /api/trigger-twitter-pull`
-- **Same pattern** as your existing content types
-- **Cost:** $20-30/month for RapidAPI Basic plan
-
-Your app can now show tweets alongside news, podcasts, and videos in a unified feed!
-
-
+Env override is not required for the watchlist — it lives in Supabase `twitter_accounts.is_active`.

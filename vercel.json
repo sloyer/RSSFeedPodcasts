@@ -172,6 +172,10 @@
     {
       "path": "/api/cron-youtube-live",
       "schedule": "0 */2 * * *"
+    },
+    {
+      "path": "/api/cron-twitter",
+      "schedule": "*/15 * * * *"
     }
   ],
   "headers": [
