@@ -1,0 +1,21 @@
+# Deploy from REPO ROOT:
+#   flyctl deploy -c fly.twitter-stream.toml
+#
+# Build context = repo root so workers/Dockerfile can COPY lib/ and package.json.
+
+app = "moto-twitter-stream"
+primary_region = "iad"
+
+[build]
+  dockerfile = "workers/Dockerfile"
+
+[http_service]
+  internal_port = 8080
+  force_https = true
+  auto_stop_machines = false
+  auto_start_machines = true
+  min_machines_running = 1
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "256mb"
