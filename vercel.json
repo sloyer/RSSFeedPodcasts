@@ -175,7 +175,7 @@
     },
     {
       "path": "/api/cron-twitter",
-      "schedule": "0 * * * *"
+      "schedule": "*/5 * * * *"
     }
   ],
   "headers": [

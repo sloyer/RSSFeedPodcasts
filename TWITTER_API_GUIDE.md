@@ -9,7 +9,7 @@ Official **X API v2** (pay-per-use) pulls a curated watchlist from `twitter_acco
 | Piece | Detail |
 |-------|--------|
 | Ingest | `lib/fetchTwitter.js` — user timeline + `since_id` |
-| Cron | `GET /api/cron-twitter` every **hour** (`0 * * * *`) |
+| Cron | `*/5` wake-ups; **hits X only on race live windows** (~every 5 min) or **hourly** off-day |
 | Manual | `POST /api/trigger-twitter-pull` (1/min client throttle) |
 | Reads | `GET /api/tweets`, `GET /api/twitter/accounts` |
 | Replies | `GET /api/tweet-replies?tweet_id=` — on-demand search, 30‑min cache (incl. empty) |
@@ -26,9 +26,13 @@ Pay-per-use bills ~**$0.005 per post returned** (profile reads ~$0.010). Search 
 3. Confirm `TWITTER_API_KEY` + `TWITTER_API_SECRET` are set in Vercel.
 4. Confirm `CRON_SECRET` matches what Vercel sends to `/api/cron-twitter`.
 
-**Why we burned credits before:** a **1-minute** cron × ~18 accounts. This watchlist only posts ~20–30 tweets/day total, so we poll **hourly**.
+**Adaptive cadence (play-by-play on race day):**
 
-Empty `since_id` pulls return no posts → little/no post-read charge. Cost scales with how active the watchlist is. Pull-to-refresh (`POST /api/trigger-twitter-pull`) still works for near-live.
+- Cron **wakes every 5 minutes** but **skips X** unless a `race_events` live window is active (coverage start → gate drop + 4h), matching Live-tab `isLive`.
+- **Off race days:** only the `:00` UTC slot actually pulls (~hourly).
+- **Race days:** pulls every ~5 minutes so moto Twitter stays near-instant for play-by-play.
+
+Empty `since_id` pulls return no posts → little/no post-read charge. Race-day cost scales with how many tweets land that night — still usually a few dollars, not $200. Pull-to-refresh (`POST /api/trigger-twitter-pull`) works anytime.
 
 ---
 
@@ -136,7 +140,7 @@ Next cron/manual pull resolves `twitter_user_id` via `GET /2/users/by` and start
 
 | Do | Don't |
 |----|--------|
-| Hourly (or slower) cron + `since_id` | 1‑min or */15 cron |
+| Adaptive cron (5‑min race / hourly idle) + `since_id` | Blind 1‑min polling every day |
 | Cache replies including empty | Re-search every UI open |
 | Spend cap in X Console | Uncapped auto-recharge |
 | Keep watchlist curated | Poll hundreds of accounts |
